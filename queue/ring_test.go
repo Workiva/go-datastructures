@@ -150,6 +150,135 @@ func TestOffer(t *testing.T) {
 	assert.Equal(t, "bar", item)
 }
 
+func TestOfferConcurrentNoFalseFull(t *testing.T) {
+	const (
+		producers = 64
+		perWorker = 64
+		total     = producers * perWorker
+	)
+	rb := NewRingBuffer(total)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	var falseReturns uint64
+
+	wg.Add(producers)
+	for p := 0; p < producers; p++ {
+		go func(id int) {
+			defer wg.Done()
+			<-start
+			for i := 0; i < perWorker; i++ {
+				ok, err := rb.Offer(id*perWorker + i)
+				assert.Nil(t, err)
+				if !ok {
+					atomic.AddUint64(&falseReturns, 1)
+				}
+			}
+		}(p)
+	}
+
+	close(start)
+	wg.Wait()
+
+	if !assert.Equal(t, uint64(0), falseReturns, "Offer returned false under contention before buffer was full") {
+		return
+	}
+	if !assert.Equal(t, uint64(total), rb.Len()) {
+		return
+	}
+
+	// Now the buffer is genuinely full: Offer must return false without blocking.
+	ok, err := rb.Offer("overflow")
+	assert.False(t, ok)
+	assert.Nil(t, err)
+
+	// Drain and verify every unique item was preserved.
+	seen := make([]bool, total)
+	for i := 0; i < total; i++ {
+		v, err := rb.Get()
+		if !assert.Nil(t, err) {
+			return
+		}
+		idx := v.(int)
+		assert.False(t, seen[idx], "duplicate item %d", idx)
+		seen[idx] = true
+	}
+	assert.Equal(t, uint64(0), rb.Len())
+}
+
+func TestOfferDisposed(t *testing.T) {
+	rb := NewRingBuffer(2)
+	rb.Dispose()
+
+	ok, err := rb.Offer("a")
+	assert.False(t, ok)
+	assert.Equal(t, ErrDisposed, err)
+
+	rbFull := NewRingBuffer(2)
+	ok, err = rbFull.Offer("a")
+	assert.True(t, ok)
+	assert.Nil(t, err)
+	ok, err = rbFull.Offer("b")
+	assert.True(t, ok)
+	assert.Nil(t, err)
+	rbFull.Dispose()
+
+	ok, err = rbFull.Offer("c")
+	assert.False(t, ok)
+	assert.Equal(t, ErrDisposed, err)
+}
+
+func TestOfferConcurrentMPMC(t *testing.T) {
+	const (
+		producers = 8
+		consumers = 8
+		perWorker = 2000
+		total     = producers * perWorker
+	)
+	rb := NewRingBuffer(64)
+	var consumed uint64
+	var pwg, cwg sync.WaitGroup
+
+	cwg.Add(consumers)
+	for c := 0; c < consumers; c++ {
+		go func() {
+			defer cwg.Done()
+			for {
+				_, err := rb.Get()
+				if err == ErrDisposed {
+					return
+				}
+				assert.Nil(t, err)
+				if atomic.AddUint64(&consumed, 1) == total {
+					rb.Dispose()
+					return
+				}
+			}
+		}()
+	}
+
+	pwg.Add(producers)
+	for p := 0; p < producers; p++ {
+		go func(id int) {
+			defer pwg.Done()
+			for i := 0; i < perWorker; i++ {
+				for {
+					ok, err := rb.Offer(id*perWorker + i)
+					if !assert.Nil(t, err) {
+						return
+					}
+					if ok {
+						break
+					}
+				}
+			}
+		}(p)
+	}
+
+	pwg.Wait()
+	cwg.Wait()
+	assert.Equal(t, uint64(total), atomic.LoadUint64(&consumed))
+}
+
 func TestRingGetEmpty(t *testing.T) {
 	rb := NewRingBuffer(3)
 
