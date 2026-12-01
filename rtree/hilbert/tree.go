@@ -56,17 +56,17 @@ type keyBundle struct {
 }
 
 type tree struct {
-	root            *node
 	_               [8]uint64
 	number          uint64
 	_               [8]uint64
 	ary, bufferSize uint64
-	actions         *queue.RingBuffer
-	cache           []interface{}
 	_               [8]uint64
 	disposed        uint64
 	_               [8]uint64
 	running         uint64
+	root            *node
+	actions         *queue.RingBuffer
+	cache           []interface{}
 }
 
 func (tree *tree) checkAndRun(action action) {

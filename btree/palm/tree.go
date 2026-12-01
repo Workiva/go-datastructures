@@ -51,18 +51,18 @@ func (kb *keyBundle) dispose(ptree *ptree) {
 }
 
 type ptree struct {
-	root            *node
 	_padding0       [8]uint64
 	number          uint64
 	_padding1       [8]uint64
 	ary, bufferSize uint64
-	actions         *queue.RingBuffer
-	cache           []interface{}
 	buffer0         [8]uint64
 	disposed        uint64
 	buffer1         [8]uint64
 	running         uint64
 	_padding2       [8]uint64
+	root            *node
+	actions         *queue.RingBuffer
+	cache           []interface{}
 	kbRing          *queue.RingBuffer
 	disposeChannel  chan bool
 	mpChannel       chan map[*node][]*keyBundle
