@@ -189,9 +189,9 @@ func splitAt(sl *SkipList, index uint64) (*SkipList, *SkipList) {
 // that performs similarly to a BST but is much easier to build
 // from a programmatic perspective (no rotations).
 type SkipList struct {
+	num             uint64
 	maxLevel, level uint8
 	head            *node
-	num             uint64
 	// a list of nodes that can be reused, should reduce
 	// the number of allocations in the insert/delete case.
 	cache    nodes

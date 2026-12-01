@@ -49,9 +49,9 @@ import (
 const numberOfItemsBeforeMultithread = 10
 
 type blink struct {
+	number, ary, numRoutines uint64
 	root                     *node
 	lock                     sync.RWMutex
-	number, ary, numRoutines uint64
 }
 
 func (blink *blink) insert(key Key, stack *nodes) Key {
